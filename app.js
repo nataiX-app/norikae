@@ -110,9 +110,8 @@ function useData() {
   search();
 }
 
-STATIONS.forEach((n, i) => {
-  if (i === TENNOJI) return; // 乗り換え用の駅は選択肢に出さない
-   $("from").add(new Option(n, i)); $("to").add(new Option(n, i)); });
+// 並びは路線順。天王寺（御堂筋線）は乗り換え用なので選択肢に出さない
+for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 9]) { $("from").add(new Option(STATIONS[i], i)); $("to").add(new Option(STATIONS[i], i)); }
 [$("from").value, $("to").value] = load("route", saved[0] ?? [0, 7]);
 for (const k of ["overshoot", "pass", "abenoMin", "changeMin", "walkMin"]) {
   const el = $(k), check = el.type === "checkbox";
@@ -147,4 +146,4 @@ $("update").onclick = async () => {
 };
 
 drawSaved(); setNow();
-if (data?.metro) useData(); else { $("notice").textContent = "時刻表を読み込んでいます…"; fetchData().then(useData).catch(e => $("notice").textContent = e.message); }
+if (data?.metro?.st) useData(); else { $("notice").textContent = "時刻表を読み込んでいます…"; fetchData().then(useData).catch(e => $("notice").textContent = e.message); }
