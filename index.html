@@ -6,9 +6,9 @@
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-title" content="乗り換え">
 <title>乗り換え</title>
-<link rel="stylesheet" href="style.css?v=1">
-<script src="engine.js?v=1" defer></script>
-<script src="app.js?v=1" defer></script>
+<link rel="stylesheet" href="style.css?v=2">
+<script src="engine.js?v=2" defer></script>
+<script src="app.js?v=2" defer></script>
 </head>
 <body>
 <header><h1>乗り換え</h1></header>
@@ -21,7 +21,8 @@
   </div>
   <div class="when">
     <select id="day"><option value="0">平日</option><option value="1">土休日</option></select>
-    <input id="time" type="time">
+    <input id="time" type="time" aria-label="時刻">
+    <select id="mode" aria-label="時刻の指定方法"><option value="dep">出発</option><option value="arr">到着</option></select>
     <button id="now">今</button>
   </div>
   <div class="nav">

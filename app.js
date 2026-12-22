@@ -15,6 +15,7 @@ let saved = load("saved", []);
 
 function setNow() {
   const now = new Date();
+  $("mode").value = "dep";
   cur = now.getHours() * 60 + now.getMinutes();
   if (now.getHours() < 3) { cur += 1440; now.setDate(now.getDate() - 1); } // 深夜は前日のダイヤ
   const md = (now.getMonth() + 1) * 100 + now.getDate();
@@ -40,13 +41,23 @@ function card(j, title) {
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 
-function show(j) {
+const arriving = () => $("mode").value === "arr";
+const setTime = m => { $("time").value = fmt(m).padStart(5, "0"); };
+
+// typed: 時刻を指定して検索したとき（到着指定では入力した時刻を残す）
+function show(j, typed) {
   $("result").innerHTML = ""; $("notice").textContent = "";
-  if (!j) { $("notice").textContent = "この時刻以降の電車はありません。"; return; }
-  cur = j.dep; $("time").value = fmt(j.dep).padStart(5, "0");
+  if (!j) { $("notice").textContent = arriving() ? "この時刻までに着く電車はありません。" : "この時刻以降の電車はありません。"; return; }
+  cur = j.dep;
+  if (!(arriving() && typed)) setTime(arriving() ? j.arr : j.dep);
   const [from, to] = route();
-  let html = card(j, isOvershoot(j, from, to) ? "いちばん早い" : "おすすめ");
-  if (isOvershoot(j, from, to)) {
+  const over = isOvershoot(j, from, to);
+  let html = card(j, !over ? "おすすめ" : arriving() ? "いちばん遅く出られる" : "いちばん早い");
+  if (over && arriving()) {
+    const by = typed ? toMin($("time").value) : j.arr;
+    const n = options(days[+$("day").value], from, to, opt(false)).filter(x => x.arr <= by).at(-1);
+    if (n) html += card(n, `折り返さない場合（${j.dep - n.dep}分早く出る）`);
+  } else if (over) {
     const n = earliest(days[+$("day").value], from, to, j.dep, opt(false));
     if (n) html += card(n, `折り返さない場合（${n.arr - j.arr}分遅く着く）`);
   }
@@ -58,7 +69,9 @@ function search() {
   const [from, to] = route();
   store("route", [from, to]);
   if (from === to) { $("result").innerHTML = ""; $("notice").textContent = "出発と到着が同じです。"; return; }
-  show(list().find(j => j.dep >= cur));
+  const t = toMin($("time").value);
+  if (arriving() && t != null) show(list().filter(j => j.arr <= t).at(-1), true);
+  else show(list().find(j => j.dep >= cur));
 }
 
 function drawSaved() {
@@ -103,6 +116,8 @@ for (const k of ["overshoot", "pass", "abenoMin", "changeMin"]) {
   el.onchange = () => { settings[k] = check ? el.checked : el.value; store("settings", settings); search(); };
 }
 $("from").onchange = $("to").onchange = $("day").onchange = search;
+// 出発と到着を切り替えるときは、入力中の時刻をそのまま使う
+$("mode").onchange = () => { const t = toMin($("time").value); if (t != null) cur = t; search(); };
 $("time").onchange = () => { const m = toMin($("time").value); if (m != null) { cur = m; search(); } };
 $("swap").onclick = () => { [$("from").value, $("to").value] = [$("to").value, $("from").value]; search(); };
 $("now").onclick = () => { setNow(); search(); };
