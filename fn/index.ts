@@ -19,9 +19,9 @@ Deno.serve(async (req) => {
     try { given = decodeURIComponent(req.headers.get("x-passphrase") ?? "").trim(); } catch { /* 不正な値は不一致扱い */ }
     // 合言葉が未設定のあいだは誰にも返さない
     if (!pass || given !== pass) return json({ error: "unauthorized" }, 401);
-    const [t] = await sql`select data, fetched_at from norikae.timetable where id = 1`;
+    const [t] = await sql`select data, metro, fetched_at from norikae.timetable where id = 1`;
     if (!t) return json({ error: "no data" }, 404);
-    return json({ days: t.data, fetchedAt: t.fetched_at });
+    return json({ days: t.data, metro: t.metro, fetchedAt: t.fetched_at });
   } catch (e) {
     console.error(e);
     return json({ error: "server error" }, 500);

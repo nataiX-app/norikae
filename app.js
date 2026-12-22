@@ -10,7 +10,7 @@ const fmt = m => `${Math.floor(m / 60) % 24}:${String(m % 60).padStart(2, "0")}`
 
 let data = load("data", null), days = null;
 let cur = 0; // 表示中の出発（分）
-const settings = Object.assign({ overshoot: true, pass: false, abenoMin: 3, changeMin: 1 }, load("settings", {}));
+const settings = Object.assign({ overshoot: true, pass: false, abenoMin: 3, changeMin: 1, walkMin: 5 }, load("settings", {}));
 let saved = load("saved", []);
 
 function setNow() {
@@ -24,7 +24,7 @@ function setNow() {
   $("time").value = fmt(cur).padStart(5, "0");
 }
 
-const opt = overshoot => ({ overshoot, abenoMin: +settings.abenoMin, changeMin: +settings.changeMin });
+const opt = overshoot => ({ overshoot, abenoMin: +settings.abenoMin, changeMin: +settings.changeMin, walkMin: +settings.walkMin });
 const route = () => [+$("from").value, +$("to").value];
 function list() {
   const [from, to] = route();
@@ -33,11 +33,13 @@ function list() {
 
 function card(j, title) {
   const [from, to] = route();
-  const over = isOvershoot(j, from, to);
-  const legs = j.legs.map(l => `<li><b>${fmt(l.dep)}</b> ${STATIONS[l.from]} → <b>${fmt(l.arr)}</b> ${STATIONS[l.to]}<div class="meta">${esc(l.type)} ${esc(l.dest)}行き</div></li>`).join("");
+  const over = isOvershoot(j);
+  const legs = j.legs.map(l => l.walk
+    ? `<li class="meta">徒歩${l.arr - l.dep}分　${STATIONS[l.from]} → ${STATIONS[l.to]}</li>`
+    : `<li><b>${fmt(l.dep)}</b> ${STATIONS[l.from]} → <b>${fmt(l.arr)}</b> ${STATIONS[l.to]}<div class="meta">${l.type === "御堂筋線" ? `御堂筋線 ${esc(l.dest)}（着は目安）` : `${esc(l.type)} ${esc(l.dest)}行き`}</div></li>`).join("");
   const badge = over ? `<span class="badge">折り返し${settings.pass ? "（定期の区間内）" : "・別途運賃がかかります"}</span>` : "";
   return `<div class="card"><div class="meta">${title}</div><div class="times">${fmt(j.dep)} → ${fmt(j.arr)}</div>
-    <div class="meta">${j.arr - j.dep}分・乗換${j.legs.length - 1}回</div>${badge}<ol>${legs}</ol></div>`;
+    <div class="meta">${j.arr - j.dep}分・乗換${Math.max(j.legs.filter(l => !l.walk).length - 1, 0)}回</div>${badge}<ol>${legs}</ol></div>`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 
@@ -51,7 +53,7 @@ function show(j, typed) {
   cur = j.dep;
   if (!(arriving() && typed)) setTime(arriving() ? j.arr : j.dep);
   const [from, to] = route();
-  const over = isOvershoot(j, from, to);
+  const over = isOvershoot(j);
   let html = card(j, !over ? "おすすめ" : arriving() ? "いちばん遅く出られる" : "いちばん早い");
   if (over && arriving()) {
     const by = typed ? toMin($("time").value) : j.arr;
@@ -103,14 +105,16 @@ async function fetchData() {
   }
 }
 function useData() {
-  days = data.days.map(prepare);
+  days = data.days.map((d, i) => prepare(d).concat(metroTrains(data.metro, i)));
   $("asof").textContent = `取得日 ${data.fetchedAt.slice(0, 10)}`;
   search();
 }
 
-STATIONS.forEach((n, i) => { $("from").add(new Option(n, i)); $("to").add(new Option(n, i)); });
+STATIONS.forEach((n, i) => {
+  if (i === TENNOJI) return; // 乗り換え用の駅は選択肢に出さない
+   $("from").add(new Option(n, i)); $("to").add(new Option(n, i)); });
 [$("from").value, $("to").value] = load("route", saved[0] ?? [0, 7]);
-for (const k of ["overshoot", "pass", "abenoMin", "changeMin"]) {
+for (const k of ["overshoot", "pass", "abenoMin", "changeMin", "walkMin"]) {
   const el = $(k), check = el.type === "checkbox";
   el[check ? "checked" : "value"] = settings[k];
   el.onchange = () => { settings[k] = check ? el.checked : el.value; store("settings", settings); search(); };
@@ -128,4 +132,4 @@ $("save").onclick = () => { const r = route(); if (r[0] !== r[1] && !saved.some(
 $("reload").onclick = () => fetchData().then(useData).catch(e => $("notice").textContent = e.message);
 
 drawSaved(); setNow();
-if (data) useData(); else { $("notice").textContent = "時刻表を読み込んでいます…"; fetchData().then(useData).catch(e => $("notice").textContent = e.message); }
+if (data?.metro) useData(); else { $("notice").textContent = "時刻表を読み込んでいます…"; fetchData().then(useData).catch(e => $("notice").textContent = e.message); }

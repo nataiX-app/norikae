@@ -1,42 +1,65 @@
 // 経路計算。data = [平日の列車[], 土休日の列車[]]、列車 = [種別, 行先, [[駅, 着, 発], ...]]
-const STATIONS = ["川西","富田林","古市","道明寺","藤井寺","河内松原","河堀口","大阪阿部野橋"];
-const ABENO = 7;
+const STATIONS = ["川西","富田林","古市","道明寺","藤井寺","河内松原","河堀口","大阪阿部野橋","天王寺（御堂筋線）","新大阪"];
+const ABENO = 7, TENNOJI = 8, SHINOSAKA = 9;
+const RUN_MIN = 22; // 天王寺〜新大阪の所要（目安）
 const toMin = s => { const m = /^(\d+)[:：](\d+)$/.exec(s); if (!m) return null; const h = +m[1]; return (h < 3 ? h + 24 : h) * 60 + +m[2]; };
 const prepare = list => list.filter(t => !t[0].includes("特急")).map(([type, dest, st]) =>
   ({ type, dest, stops: st.map(([s, a, d]) => ({ s, a: toMin(a), d: toMin(d) })).sort((x, y) => (x.a ?? x.d) - (y.a ?? y.d)) }));
+
+// 御堂筋線は発車時刻だけなので、到着は所要の目安を足す
+const metroTrains = (metro, day) => [
+  ...metro.north[day].map(d => ({ type: "御堂筋線", dest: "新大阪方面", metro: true, stops: [{ s: TENNOJI, a: null, d }, { s: SHINOSAKA, a: d + RUN_MIN, d: null }] })),
+  ...metro.south[day].map(d => ({ type: "御堂筋線", dest: "天王寺方面", metro: true, stops: [{ s: SHINOSAKA, a: null, d }, { s: TENNOJI, a: d + RUN_MIN, d: null }] })),
+];
+
+// 阿部野橋と御堂筋線天王寺は徒歩で乗り換える
+function walk(labels, opt) {
+  const out = labels.slice();
+  for (const [a, b] of [[ABENO, TENNOJI], [TENNOJI, ABENO]]) {
+    const l = labels[a];
+    if (!l || l.legs.at(-1)?.walk) continue;
+    const time = l.time + opt.walkMin;
+    if (time < (out[b]?.time ?? 1e9)) out[b] = { time, legs: [...l.legs, { from: a, dep: l.time, to: b, arr: time, walk: true }] };
+  }
+  return out;
+}
 
 // 時刻 t 以降に from を出て to に最も早く着く経路（同着なら乗換が少ないもの）
 function earliest(trains, from, to, t, opt) {
   const INF = 1e9;
   let prev = STATIONS.map(() => null);
   prev[from] = { time: t, legs: [] };
-  let best = null;
+  prev = walk(prev, opt);
+  let best = prev[to] && from !== to ? prev[to] : null;
   for (let k = 0; k < 4; k++) {
     const next = prev.slice();
     for (const tr of trains) {
       let board = null;
       for (const p of tr.stops) {
         if (board && p.a != null) {
-          // 折り返しを使わない場合は、阿部野橋が出発・到着でない限り立ち寄らない
-          if (!(p.s === ABENO && !opt.overshoot && from !== ABENO && to !== ABENO) && p.a < (next[p.s]?.time ?? INF))
+          if (p.a < (next[p.s]?.time ?? INF))
             next[p.s] = { time: p.a, legs: [...board.label.legs, { from: board.s, dep: board.d, to: p.s, arr: p.a, type: tr.type, dest: tr.dest }] };
         }
         const l = prev[p.s];
         if (l && p.d != null && p.s !== to) {
-          const wait = l.legs.length ? (p.s === ABENO ? opt.abenoMin : opt.changeMin) : 0;
-          if (l.time + wait <= p.d) board = { s: p.s, d: p.d, label: l };
+          const last = l.legs.at(-1);
+          const wait = !last || last.walk ? 0 : p.s === ABENO ? opt.abenoMin : opt.changeMin;
+          // 折り返し＝近鉄で阿部野橋に着いて、また近鉄で戻る
+          const back = p.s === ABENO && !tr.metro && last && !last.walk;
+          if (l.time + wait <= p.d && (opt.overshoot || !back)) board = { s: p.s, d: p.d, label: l };
         }
       }
     }
-    prev = next;
-    if (next[to] && (!best || next[to].time < best.time)) best = next[to];
+    prev = walk(next, opt);
+    if (prev[to] && (!best || prev[to].time < best.time)) best = prev[to];
   }
   return best && best.legs.length ? { dep: best.legs[0].dep, arr: best.time, legs: best.legs } : null;
 }
 
 // 出発の候補（あとから出て同じか早く着く便がある出発は除く）
 function options(trains, from, to, opt) {
-  const deps = [...new Set(trains.flatMap(tr => tr.stops.filter(p => p.s === from && p.d != null).map(p => p.d)))].sort((a, b) => b - a);
+  const near = from === ABENO ? TENNOJI : from === TENNOJI ? ABENO : null; // 歩いた先から乗る場合
+  const deps = [...new Set(trains.flatMap(tr => tr.stops.filter(p => p.d != null && (p.s === from || p.s === near)).map(p => p.s === from ? p.d : p.d - opt.walkMin)))].sort((a, b) => b - a);
   const out = [];
   let bestArr = 1e9;
   for (const d of deps) {
@@ -46,5 +69,5 @@ function options(trains, from, to, opt) {
   return out;
 }
 
-const isOvershoot = (j, from, to) => from !== ABENO && to !== ABENO && j.legs.some(l => l.to === ABENO);
-if (typeof module !== "undefined") module.exports = { STATIONS, toMin, prepare, earliest, options, isOvershoot };
+const isOvershoot = j => j.legs.some((l, i) => { const n = j.legs[i + 1]; return l.to === ABENO && !l.walk && n && !n.walk && n.from === ABENO; });
+if (typeof module !== "undefined") module.exports = { STATIONS, metroTrains, toMin, prepare, earliest, options, isOvershoot };

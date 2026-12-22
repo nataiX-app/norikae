@@ -10,8 +10,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css?v=4">
-<script src="engine.js?v=2" defer></script>
-<script src="app.js?v=2" defer></script>
+<script src="engine.js?v=3" defer></script>
+<script src="app.js?v=3" defer></script>
 </head>
 <body>
 <header><h1>乗り換え</h1></header>
@@ -42,6 +42,7 @@
     <label class="check"><input id="pass" type="checkbox"> 定期が大阪阿部野橋まである</label>
     <label>阿部野橋の乗り換え時間（分）<input id="abenoMin" type="number" min="1" max="15"></label>
     <label>その他の駅の乗り換え時間（分）<input id="changeMin" type="number" min="0" max="15"></label>
+    <label>阿部野橋〜御堂筋線天王寺の徒歩（分）<input id="walkMin" type="number" min="1" max="20"></label>
     <p><button id="reload">時刻表を読み直す</button> <span id="asof"></span></p>
   </details>
 </main>
