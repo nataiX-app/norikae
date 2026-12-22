@@ -21,3 +21,4 @@ ol{list-style:none;padding:0;margin:8px 0 0}li{border-top:1px solid var(--line);
 dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:14px}
 .when>*{min-width:0}.when #now{flex:0 0 auto}
 .when select,.when #now{flex:0 0 auto;padding-left:8px;padding-right:8px}.when input{flex:1;padding-left:8px;padding-right:8px}
+header{display:flex;align-items:center;justify-content:space-between}

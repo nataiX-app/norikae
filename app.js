@@ -131,5 +131,20 @@ $("last").onclick = () => { if (days) show(list().at(-1)); };
 $("save").onclick = () => { const r = route(); if (r[0] !== r[1] && !saved.some(s => s[0] === r[0] && s[1] === r[1])) { saved.push(r); store("saved", saved); drawSaved(); } };
 $("reload").onclick = () => fetchData().then(useData).catch(e => $("notice").textContent = e.message);
 
+// ホーム画面から開くと再読み込みができないので、画面と時刻表をここで取り直す
+$("update").onclick = async () => {
+  $("update").disabled = true;
+  $("notice").textContent = "更新しています…";
+  try {
+    await fetchData();
+    const urls = [location.href, ...[...document.querySelectorAll('link[rel="stylesheet"], script[src]')].map(e => e.href || e.src)];
+    for (const u of urls) if (!(await fetch(u, { cache: "reload" })).ok) throw new Error("更新できませんでした");
+    location.reload();
+  } catch (e) {
+    $("notice").textContent = e instanceof TypeError ? "更新できませんでした。通信を確認してください。" : e.message;
+    $("update").disabled = false;
+  }
+};
+
 drawSaved(); setNow();
 if (data?.metro) useData(); else { $("notice").textContent = "時刻表を読み込んでいます…"; fetchData().then(useData).catch(e => $("notice").textContent = e.message); }
