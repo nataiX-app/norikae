@@ -20,3 +20,4 @@ label.check{color:var(--text);margin:10px 0}
 ol{list-style:none;padding:0;margin:8px 0 0}li{border-top:1px solid var(--line);padding:6px 0;font-variant-numeric:tabular-nums}
 dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:14px}
 .when>*{min-width:0}.when #now{flex:0 0 auto}
+.when select,.when #now{flex:0 0 auto;padding-left:8px;padding-right:8px}.when input{flex:1;padding-left:8px;padding-right:8px}
