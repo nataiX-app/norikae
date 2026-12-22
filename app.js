@@ -110,9 +110,12 @@ function useData() {
   search();
 }
 
-// 並びは路線順。天王寺（御堂筋線）は乗り換え用なので選択肢に出さない
-for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 9]) { $("from").add(new Option(STATIONS[i], i)); $("to").add(new Option(STATIONS[i], i)); }
-[$("from").value, $("to").value] = load("route", saved[0] ?? [0, 7]);
+// 並びは路線順。道明寺・藤井寺（使わない）と天王寺（御堂筋線・乗り換え用）は出さない
+const CHOICES = [0, 1, 2, 5, 6, 7, 10, 11, 12, 13, 9];
+for (const i of CHOICES) { $("from").add(new Option(STATIONS[i], i)); $("to").add(new Option(STATIONS[i], i)); }
+const usable = r => r?.every(i => CHOICES.includes(+i));
+saved = saved.filter(usable);
+[$("from").value, $("to").value] = [load("route"), saved[0], [0, 7]].find(usable);
 for (const k of ["overshoot", "pass", "abenoMin", "changeMin", "walkMin"]) {
   const el = $(k), check = el.type === "checkbox";
   el[check ? "checked" : "value"] = settings[k];
