@@ -19,3 +19,4 @@ label.check{color:var(--text);margin:10px 0}
 .badge{display:inline-block;background:var(--warnbg);color:var(--warn);border-radius:6px;padding:1px 8px;font-size:.85rem}
 ol{list-style:none;padding:0;margin:8px 0 0}li{border-top:1px solid var(--line);padding:6px 0;font-variant-numeric:tabular-nums}
 dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:14px}
+.when>*{min-width:0}.when #now{flex:0 0 auto}
