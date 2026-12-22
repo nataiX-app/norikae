@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-title" content="乗り換え">
+<title>乗り換え</title>
+<link rel="stylesheet" href="style.css?v=1">
+<script src="engine.js?v=1" defer></script>
+<script src="app.js?v=1" defer></script>
+</head>
+<body>
+<header><h1>乗り換え</h1></header>
+<main>
+  <div id="saved" class="chips"></div>
+  <div class="route">
+    <label>出発<select id="from"></select></label>
+    <button id="swap" aria-label="逆向きにする">⇄</button>
+    <label>到着<select id="to"></select></label>
+  </div>
+  <div class="when">
+    <select id="day"><option value="0">平日</option><option value="1">土休日</option></select>
+    <input id="time" type="time">
+    <button id="now">今</button>
+  </div>
+  <div class="nav">
+    <button id="prev">◀ 一本前</button>
+    <button id="next">一本後 ▶</button>
+    <button id="last">終電</button>
+  </div>
+  <p id="notice" role="status"></p>
+  <div id="result"></div>
+  <p><button id="save">この区間を登録</button></p>
+  <details>
+    <summary>設定</summary>
+    <label class="check"><input id="overshoot" type="checkbox"> 阿部野橋で折り返す経路も出す</label>
+    <label class="check"><input id="pass" type="checkbox"> 定期が大阪阿部野橋まである</label>
+    <label>阿部野橋の乗り換え時間（分）<input id="abenoMin" type="number" min="1" max="15"></label>
+    <label>その他の駅の乗り換え時間（分）<input id="changeMin" type="number" min="0" max="15"></label>
+    <p><button id="reload">時刻表を読み直す</button> <span id="asof"></span></p>
+  </details>
+</main>
+<dialog id="auth"><form method="dialog"><p id="authMsg">合言葉を入力してください。</p><input id="word" autocomplete="off" autocapitalize="off" required><p><button>OK</button></p></form></dialog>
+</body>
+</html>

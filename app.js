@@ -1,0 +1,116 @@
+const API = "https://xzbogtrgdjrfdoralkgq.supabase.co/functions/v1/norikae";
+const $ = id => document.getElementById(id);
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem("norikae." + k)) ?? d; } catch { return d; } };
+const store = (k, v) => { try { localStorage.setItem("norikae." + k, JSON.stringify(v)); } catch {} };
+
+// 祝日（2027年末まで）。12/30〜1/3 は近鉄の土休日ダイヤ
+const HOLIDAYS = new Set(("2026-11-03 2026-11-23 2027-01-01 2027-01-11 2027-02-11 2027-02-23 2027-03-22 2027-04-29 2027-05-03 2027-05-04 2027-05-05 " +
+  "2027-07-19 2027-08-11 2027-09-20 2027-09-23 2027-10-11 2027-11-03 2027-11-23").split(" "));
+const fmt = m => `${Math.floor(m / 60) % 24}:${String(m % 60).padStart(2, "0")}`;
+
+let data = load("data", null), days = null;
+let cur = 0; // 表示中の出発（分）
+const settings = Object.assign({ overshoot: true, pass: false, abenoMin: 3, changeMin: 1 }, load("settings", {}));
+let saved = load("saved", [[0, 6]]);
+
+function setNow() {
+  const now = new Date();
+  cur = now.getHours() * 60 + now.getMinutes();
+  if (now.getHours() < 3) { cur += 1440; now.setDate(now.getDate() - 1); } // 深夜は前日のダイヤ
+  const md = (now.getMonth() + 1) * 100 + now.getDate();
+  const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  $("day").value = now.getDay() % 6 === 0 || HOLIDAYS.has(ymd) || md >= 1230 || md <= 103 ? "1" : "0";
+  $("time").value = fmt(cur).padStart(5, "0");
+}
+
+const opt = overshoot => ({ overshoot, abenoMin: +settings.abenoMin, changeMin: +settings.changeMin });
+const route = () => [+$("from").value, +$("to").value];
+function list() {
+  const [from, to] = route();
+  return options(days[+$("day").value], from, to, opt(settings.overshoot));
+}
+
+function card(j, title) {
+  const [from, to] = route();
+  const over = isOvershoot(j, from, to);
+  const legs = j.legs.map(l => `<li><b>${fmt(l.dep)}</b> ${STATIONS[l.from]} → <b>${fmt(l.arr)}</b> ${STATIONS[l.to]}<div class="meta">${esc(l.type)} ${esc(l.dest)}行き</div></li>`).join("");
+  const badge = over ? `<span class="badge">折り返し${settings.pass ? "（定期の区間内）" : "・別途運賃がかかります"}</span>` : "";
+  return `<div class="card"><div class="meta">${title}</div><div class="times">${fmt(j.dep)} → ${fmt(j.arr)}</div>
+    <div class="meta">${j.arr - j.dep}分・乗換${j.legs.length - 1}回</div>${badge}<ol>${legs}</ol></div>`;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+
+function show(j) {
+  $("result").innerHTML = ""; $("notice").textContent = "";
+  if (!j) { $("notice").textContent = "この時刻以降の電車はありません。"; return; }
+  cur = j.dep; $("time").value = fmt(j.dep).padStart(5, "0");
+  const [from, to] = route();
+  let html = card(j, isOvershoot(j, from, to) ? "いちばん早い" : "おすすめ");
+  if (isOvershoot(j, from, to)) {
+    const n = earliest(days[+$("day").value], from, to, j.dep, opt(false));
+    if (n) html += card(n, `折り返さない場合（${n.arr - j.arr}分遅く着く）`);
+  }
+  $("result").innerHTML = html;
+}
+
+function search() {
+  if (!days) return;
+  const [from, to] = route();
+  store("route", [from, to]);
+  if (from === to) { $("result").innerHTML = ""; $("notice").textContent = "出発と到着が同じです。"; return; }
+  show(list().find(j => j.dep >= cur));
+}
+
+function drawSaved() {
+  $("saved").innerHTML = "";
+  saved.forEach(([f, t], i) => {
+    const s = document.createElement("span"), go = document.createElement("button"), del = document.createElement("button");
+    go.textContent = `${STATIONS[f]}→${STATIONS[t]}`;
+    go.onclick = () => { $("from").value = f; $("to").value = t; setNow(); search(); };
+    del.textContent = "×"; del.setAttribute("aria-label", "この登録を消す");
+    del.onclick = () => { saved.splice(i, 1); store("saved", saved); drawSaved(); };
+    s.append(go, del); $("saved").append(s);
+  });
+}
+
+function askWord(msg) {
+  $("authMsg").textContent = msg;
+  $("auth").showModal();
+  return new Promise(r => $("auth").addEventListener("close", () => r($("word").value.trim()), { once: true }));
+}
+
+async function fetchData() {
+  let word = load("word", "");
+  for (;;) {
+    const res = await fetch(API, { headers: { "x-passphrase": encodeURIComponent(word) } });
+    if (res.status === 401) { word = await askWord(word ? "合言葉が違います。" : "合言葉を入力してください。"); if (!word) throw new Error("合言葉が必要です"); continue; }
+    if (!res.ok) throw new Error(`時刻表を読み込めません（${res.status}）`);
+    store("word", word);
+    data = await res.json(); store("data", data); return;
+  }
+}
+function useData() {
+  days = data.days.map(prepare);
+  $("asof").textContent = `取得日 ${data.fetchedAt.slice(0, 10)}`;
+  search();
+}
+
+STATIONS.forEach((n, i) => { $("from").add(new Option(n, i)); $("to").add(new Option(n, i)); });
+[$("from").value, $("to").value] = load("route", saved[0] ?? [0, 6]);
+for (const k of ["overshoot", "pass", "abenoMin", "changeMin"]) {
+  const el = $(k), check = el.type === "checkbox";
+  el[check ? "checked" : "value"] = settings[k];
+  el.onchange = () => { settings[k] = check ? el.checked : el.value; store("settings", settings); search(); };
+}
+$("from").onchange = $("to").onchange = $("day").onchange = search;
+$("time").onchange = () => { const m = toMin($("time").value); if (m != null) { cur = m; search(); } };
+$("swap").onclick = () => { [$("from").value, $("to").value] = [$("to").value, $("from").value]; search(); };
+$("now").onclick = () => { setNow(); search(); };
+$("next").onclick = () => { if (days) show(list().find(j => j.dep > cur) ?? list().at(-1)); };
+$("prev").onclick = () => { if (days) show(list().filter(j => j.dep < cur).at(-1) ?? list()[0]); };
+$("last").onclick = () => { if (days) show(list().at(-1)); };
+$("save").onclick = () => { const r = route(); if (r[0] !== r[1] && !saved.some(s => s[0] === r[0] && s[1] === r[1])) { saved.push(r); store("saved", saved); drawSaved(); } };
+$("reload").onclick = () => fetchData().then(useData).catch(e => $("notice").textContent = e.message);
+
+drawSaved(); setNow();
+if (data) useData(); else { $("notice").textContent = "時刻表を読み込んでいます…"; fetchData().then(useData).catch(e => $("notice").textContent = e.message); }
