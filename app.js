@@ -11,7 +11,7 @@ const fmt = m => `${Math.floor(m / 60) % 24}:${String(m % 60).padStart(2, "0")}`
 let data = load("data", null), days = null;
 let cur = 0; // 表示中の出発（分）
 const settings = Object.assign({ overshoot: true, pass: false, abenoMin: 3, changeMin: 1 }, load("settings", {}));
-let saved = load("saved", [[0, 6]]);
+let saved = load("saved", []);
 
 function setNow() {
   const now = new Date();
@@ -96,7 +96,7 @@ function useData() {
 }
 
 STATIONS.forEach((n, i) => { $("from").add(new Option(n, i)); $("to").add(new Option(n, i)); });
-[$("from").value, $("to").value] = load("route", saved[0] ?? [0, 6]);
+[$("from").value, $("to").value] = load("route", saved[0] ?? [0, 7]);
 for (const k of ["overshoot", "pass", "abenoMin", "changeMin"]) {
   const el = $(k), check = el.type === "checkbox";
   el[check ? "checked" : "value"] = settings[k];

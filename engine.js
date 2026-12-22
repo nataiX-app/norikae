@@ -3,7 +3,7 @@ const STATIONS = ["川西","富田林","古市","道明寺","藤井寺","河内�
 const ABENO = 7;
 const toMin = s => { const m = /^(\d+)[:：](\d+)$/.exec(s); if (!m) return null; const h = +m[1]; return (h < 3 ? h + 24 : h) * 60 + +m[2]; };
 const prepare = list => list.filter(t => !t[0].includes("特急")).map(([type, dest, st]) =>
-  ({ type, dest, stops: st.map(([s, a, d]) => ({ s, a: toMin(a), d: toMin(d) })) }));
+  ({ type, dest, stops: st.map(([s, a, d]) => ({ s, a: toMin(a), d: toMin(d) })).sort((x, y) => (x.a ?? x.d) - (y.a ?? y.d)) }));
 
 // 時刻 t 以降に from を出て to に最も早く着く経路（同着なら乗換が少ないもの）
 function earliest(trains, from, to, t, opt) {
