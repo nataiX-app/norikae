@@ -13,14 +13,34 @@ let cur = 0; // 表示中の出発（分）
 const settings = Object.assign({ overshoot: true, pass: false, abenoMin: 3, changeMin: 1, walkMin: 5 }, load("settings", {}));
 let saved = load("saved", []);
 
+function holiday(d) {
+  const md = (d.getMonth() + 1) * 100 + d.getDate();
+  const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return d.getDay() % 6 === 0 || HOLIDAYS.has(ymd) || md >= 1230 || md <= 103;
+}
+
+const external = () => route().some(i => JR.includes(i));
+// Yahoo!路線情報の検索URL。日付は今日以降で、選んでいる曜日区分に合う最初の日
+function showExternal(last) {
+  const [from, to] = route();
+  const name = i => ({ 0: "川西(大阪府)", 2: "古市(大阪府)", 14: "京橋(大阪府)" })[i] ?? STATIONS[i];
+  const d = new Date();
+  if (d.getHours() < 3) d.setDate(d.getDate() - 1);
+  while (holiday(d) !== ($("day").value === "1")) d.setDate(d.getDate() + 1);
+  const t = toMin($("time").value) ?? cur, m = String(t % 60).padStart(2, "0");
+  const q = new URLSearchParams({ from: name(from), to: name(to), y: d.getFullYear(), m: String(d.getMonth() + 1).padStart(2, "0"),
+    d: String(d.getDate()).padStart(2, "0"), hh: String(Math.floor(t / 60) % 24).padStart(2, "0"), m1: m[0], m2: m[1], type: last ? 2 : arriving() ? 4 : 1 });
+  $("notice").textContent = "JR環状線の駅は、外部の経路検索で調べます。";
+  $("result").innerHTML = `<div class="card"><div class="times">${STATIONS[from]} → ${STATIONS[to]}</div>
+    <p><a class="open" href="https://transit.yahoo.co.jp/search/result?${esc(q)}" target="_blank" rel="noopener">Yahoo!路線情報で${last ? "終電を" : ""}検索</a></p></div>`;
+}
+
 function setNow() {
   const now = new Date();
   $("mode").value = "dep";
   cur = now.getHours() * 60 + now.getMinutes();
   if (now.getHours() < 3) { cur += 1440; now.setDate(now.getDate() - 1); } // 深夜は前日のダイヤ
-  const md = (now.getMonth() + 1) * 100 + now.getDate();
-  const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  $("day").value = now.getDay() % 6 === 0 || HOLIDAYS.has(ymd) || md >= 1230 || md <= 103 ? "1" : "0";
+  $("day").value = holiday(now) ? "1" : "0";
   $("time").value = fmt(cur).padStart(5, "0");
 }
 
@@ -71,6 +91,7 @@ function search() {
   const [from, to] = route();
   store("route", [from, to]);
   if (from === to) { $("result").innerHTML = ""; $("notice").textContent = "出発と到着が同じです。"; return; }
+  if (external()) return showExternal();
   const t = toMin($("time").value);
   if (arriving() && t != null) show(list().filter(j => j.arr <= t).at(-1), true);
   else show(list().find(j => j.dep >= cur));
@@ -111,7 +132,9 @@ function useData() {
 }
 
 // 並びは路線順。道明寺・藤井寺（使わない）と天王寺（御堂筋線・乗り換え用）は出さない
-const CHOICES = [0, 1, 2, 5, 6, 7, 10, 11, 12, 13, 9];
+// 京橋・寺田町（JR環状線）は時刻表を持たず、外部の経路検索を開く
+const JR = [14, 15];
+const CHOICES = [0, 1, 2, 5, 6, 7, 10, 11, 12, 13, 9, ...JR];
 for (const i of CHOICES) { $("from").add(new Option(STATIONS[i], i)); $("to").add(new Option(STATIONS[i], i)); }
 const usable = r => r?.every(i => CHOICES.includes(+i));
 saved = saved.filter(usable);
@@ -127,9 +150,9 @@ $("mode").onchange = () => { const t = toMin($("time").value); if (t != null) cu
 $("time").onchange = () => { const m = toMin($("time").value); if (m != null) { cur = m; search(); } };
 $("swap").onclick = () => { [$("from").value, $("to").value] = [$("to").value, $("from").value]; search(); };
 $("now").onclick = () => { setNow(); search(); };
-$("next").onclick = () => { if (days) show(list().find(j => j.dep > cur) ?? list().at(-1)); };
-$("prev").onclick = () => { if (days) show(list().filter(j => j.dep < cur).at(-1) ?? list()[0]); };
-$("last").onclick = () => { if (days) show(list().at(-1)); };
+$("next").onclick = () => { if (days && !external()) show(list().find(j => j.dep > cur) ?? list().at(-1)); };
+$("prev").onclick = () => { if (days && !external()) show(list().filter(j => j.dep < cur).at(-1) ?? list()[0]); };
+$("last").onclick = () => { if (days) external() ? showExternal(true) : show(list().at(-1)); };
 $("save").onclick = () => { const r = route(); if (r[0] !== r[1] && !saved.some(s => s[0] === r[0] && s[1] === r[1])) { saved.push(r); store("saved", saved); drawSaved(); } };
 $("reload").onclick = () => fetchData().then(useData).catch(e => $("notice").textContent = e.message);
 
