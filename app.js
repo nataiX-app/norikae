@@ -21,7 +21,6 @@ function holiday(d) {
 
 const external = () => route().some(i => EXTERNAL.includes(i));
 let seq = 0; // 後から来た古い応答を捨てるための番号
-let shownArr = null; // 表示中の経路の到着（分）
 
 // 今日以降で、選んでいる曜日区分に合う最初の日
 function searchDate() {
@@ -43,43 +42,46 @@ function yahoo(t, type) {
 }
 
 // 南海・JR環状線の区間はサーバー経由でNAVITIMEに聞く。結果は端末に保存しない
-// kind: "dep" 指定時刻以降 / "arr" 指定時刻までに到着 / "last" 終電
+// 無料版は平均所要時間の計算で実際のダイヤではないため、経路と所要時間だけを出し、時刻は出さない
+// kind: "dep" 出発 / "arr" 到着 / "last" 終電 / "step" 一本前・後
 async function showExternal(kind, t) {
   const my = ++seq, [from, to] = route(), base = searchDate();
-  if (kind === "last") t = 26 * 60;
-  const yt = () => yahoo(t % 1440, kind === "last" ? 2 : kind === "arr" ? 4 : 1);
-  $("notice").textContent = "調べています…"; $("result").innerHTML = ""; shownArr = null;
+  const yt = () => yahoo(t % 1440, kind === "last" ? 2 : arriving() ? 4 : 1);
+  $("result").innerHTML = "";
+  if (kind === "last" || kind === "step") {
+    $("notice").textContent = "この区間の時刻と終電は、Yahoo!路線情報で確認してください。";
+    $("result").innerHTML = yt();
+    return;
+  }
+  $("notice").textContent = "調べています…";
   try {
     // 出発・到着を続けて選んだときに、途中の区間まで聞かない（回数制限がある）
     await new Promise(r => setTimeout(r, 800));
     if (my !== seq) return;
-    const q = new URLSearchParams({ from, to, type: kind === "dep" ? "dep" : "arr", at: local(new Date(base.getTime() + t * 60000)) });
+    const q = new URLSearchParams({ from, to, type: kind, at: local(new Date(base.getTime() + t * 60000)) });
     const res = await fetch(`${API}?${q}`, { headers: { "x-passphrase": encodeURIComponent(load("word", "")) }, cache: "no-store" });
     const body = await res.json();
     if (my !== seq) return;
     if (!res.ok) throw new Error(res.status === 401 ? "合言葉を確認してください（設定の「時刻表を読み直す」）" : body.error);
-    const min = iso => Math.round((new Date(iso) - base) / 60000);
-    const routes = body.routes.map(r => ({ dep: min(r.dep), arr: min(r.arr), legs: r.legs.map(l => ({ ...l, dep: min(l.dep), arr: min(l.arr) })) }));
-    routes.sort(kind === "dep" ? (a, b) => a.arr - b.arr || b.dep - a.dep : (a, b) => b.dep - a.dep || a.arr - b.arr);
-    // 新大阪と京橋・寺田町の間はJRで行きたいので、JRだけの経路を先に出す
-    if (route().includes(9) && route().some(i => i === 14 || i === 15)) {
-      const jr = r => r.legs.every(l => l.walk || /^(JR|ＪＲ)/.test(l.line)) ? 0 : 1;
-      routes.sort((a, b) => jr(a) - jr(b));
-    }
-    for (const r of routes) r.legs = r.legs.reduce((out, l) => { // 続く徒歩は一つにまとめる
-      const p = out.at(-1);
-      if (l.walk && p?.walk) Object.assign(p, { to: l.to, arr: l.arr }); else out.push(l);
+    const span = (a, b) => Math.round((new Date(b) - new Date(a)) / 60000);
+    const routes = body.routes.map(r => ({ min: span(r.dep, r.arr), legs: r.legs.reduce((out, l) => { // 続く徒歩は一つにまとめる
+      const p = out.at(-1), leg = { ...l, min: span(l.dep, l.arr) };
+      if (l.walk && p?.walk) Object.assign(p, { to: l.to, min: p.min + leg.min }); else out.push(leg);
       return out;
-    }, []);
-    $("notice").textContent = routes.length ? "" : "経路が見つかりません。";
-    if (routes.length) { cur = routes[0].dep; shownArr = routes[0].arr; }
-    $("result").innerHTML = routes.map((r, i) => {
+    }, []) }));
+    // 新大阪と京橋・寺田町の間はJRで行きたいので、JRだけの経路を先に出す
+    const jr = r => route().includes(9) && route().some(i => i === 14 || i === 15) && r.legs.every(l => l.walk || /^(JR|ＪＲ)/.test(l.line)) ? 0 : 1;
+    routes.sort((a, b) => jr(a) - jr(b) || a.min - b.min);
+    // 同じ乗り継ぎは一つだけ出す
+    const seen = new Set(), unique = routes.filter(r => { const k = r.legs.map(l => l.from + l.to).join(); return !seen.has(k) && seen.add(k); });
+    $("notice").textContent = unique.length ? "経路と所要時間の目安です。発車時刻はYahoo!路線情報で確認してください。" : "経路が見つかりません。";
+    $("result").innerHTML = yt() + unique.map((r, i) => {
       const legs = r.legs.map(l => l.walk
-        ? `<li class="meta">徒歩${l.arr - l.dep}分　${esc(l.from)}${l.from === l.to ? "で乗り換え" : ` → ${esc(l.to)}`}</li>`
-        : `<li><b>${fmt(l.dep)}</b> ${esc(l.from)} → <b>${fmt(l.arr)}</b> ${esc(l.to)}<div class="meta">${esc(l.line)}${l.dest ? ` ${esc(l.dest)}行き` : ""}</div></li>`).join("");
-      return `<div class="card"><div class="meta">${i ? "ほかの候補" : kind === "last" ? "終電" : "おすすめ"}</div><div class="times">${fmt(r.dep)} → ${fmt(r.arr)}</div>
-        <div class="meta">${r.arr - r.dep}分・乗換${Math.max(r.legs.filter(l => !l.walk).length - 1, 0)}回</div><ol>${legs}</ol></div>`;
-    }).join("") + `<p class="meta">経路: NAVITIME</p>` + yt();
+        ? `<li class="meta">徒歩${l.min}分　${esc(l.from)}${l.from === l.to ? "で乗り換え" : ` → ${esc(l.to)}`}</li>`
+        : `<li>${esc(l.from)} → <b>${esc(l.to)}</b><div class="meta">${esc(l.line)}　約${l.min}分</div></li>`).join("");
+      return `<div class="card"><div class="meta">${i ? "ほかの経路" : "おすすめの経路"}</div><div class="times">約${r.min}分</div>
+        <div class="meta">乗換${Math.max(r.legs.filter(l => !l.walk).length - 1, 0)}回</div><ol>${legs}</ol></div>`;
+    }).join("") + `<p class="meta">経路: NAVITIME</p>`;
   } catch (e) {
     if (my !== seq) return;
     $("notice").textContent = e instanceof TypeError || e instanceof SyntaxError ? "取得できませんでした。通信を確認してください。" : e.message;
@@ -202,9 +204,9 @@ $("mode").onchange = () => { const t = toMin($("time").value); if (t != null) cu
 $("time").onchange = () => { const m = toMin($("time").value); if (m != null) { cur = m; search(); } };
 $("swap").onclick = () => { [$("from").value, $("to").value] = [$("to").value, $("from").value]; search(); };
 $("now").onclick = () => { setNow(); search(); };
-$("next").onclick = () => { if (external()) return showExternal("dep", cur + 1); if (days) show(list().find(j => j.dep > cur) ?? list().at(-1)); };
-$("prev").onclick = () => { if (external()) { if (shownArr != null) showExternal("arr", shownArr - 1); return; } if (days) show(list().filter(j => j.dep < cur).at(-1) ?? list()[0]); };
-$("last").onclick = () => { if (days) external() ? showExternal("last") : show(list().at(-1)); };
+$("next").onclick = () => { if (external()) return showExternal("step", toMin($("time").value) ?? cur); if (days) show(list().find(j => j.dep > cur) ?? list().at(-1)); };
+$("prev").onclick = () => { if (external()) return showExternal("step", toMin($("time").value) ?? cur); if (days) show(list().filter(j => j.dep < cur).at(-1) ?? list()[0]); };
+$("last").onclick = () => { if (days) external() ? showExternal("last", toMin($("time").value) ?? cur) : show(list().at(-1)); };
 $("save").onclick = () => { const r = route(); if (r[0] !== r[1] && !saved.some(s => s[0] === r[0] && s[1] === r[1])) { saved.push(r); store("saved", saved); drawSaved(); } };
 $("reload").onclick = () => fetchData().then(useData).catch(e => $("notice").textContent = e.message);
 
