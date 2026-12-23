@@ -28,15 +28,20 @@ async function route(q: URLSearchParams) {
   const key = Deno.env.get("NAVITIME_KEY")?.trim();
   if (!key) return json({ error: "NAVITIMEのキーが設定されていません" }, 503);
   const p = new URLSearchParams({ start, goal, limit: "3", [type === "arr" ? "goal_time" : "start_time"]: at + ":00" });
-  const res = await fetch(`https://${HOST}/route_transit?${p}`, { headers: { "x-rapidapi-key": key, "x-rapidapi-host": HOST } });
+  // 新大阪と京橋・寺田町の間は、JRで大阪を経由する（本人の指定）
+  const pair = [Number(q.get("from")), Number(q.get("to"))];
+  if (pair.includes(9) && (pair.includes(14) || pair.includes(15))) p.set("via", JSON.stringify([{ lat: 34.702485, lon: 135.495951, name: "大阪" }]));
+  const call = () => fetch(`https://${HOST}/route_transit?${p}`, { headers: { "x-rapidapi-key": key, "x-rapidapi-host": HOST } });
+  let res = await call();
+  if (res.status === 429) { await new Promise((r) => setTimeout(r, 1500)); res = await call(); } // 短時間の回数制限は一度だけ待つ
   if (!res.ok) {
     console.error("navitime status", res.status);
-    const msg = res.status === 429 ? "NAVITIMEの回数の上限に達しました" : res.status === 401 || res.status === 403
+    const msg = res.status === 429 ? "NAVITIMEの回数制限にかかりました。少し待ってやり直してください" : res.status === 401 || res.status === 403
       ? "NAVITIMEのキーか申し込みを確認してください" : `NAVITIMEから取得できません（${res.status}）`;
     return json({ error: msg }, 502);
   }
   const body = await res.json();
-  return json({ routes: (body.items ?? []).map(trim).filter(Boolean) });
+  return json({ routes: (body.items ?? []).map(trim).filter(Boolean).slice(0, 3) });
 }
 
 // deno-lint-ignore no-explicit-any

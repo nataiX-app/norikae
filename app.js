@@ -50,6 +50,9 @@ async function showExternal(kind, t) {
   const yt = () => yahoo(t % 1440, kind === "last" ? 2 : kind === "arr" ? 4 : 1);
   $("notice").textContent = "調べています…"; $("result").innerHTML = ""; shownArr = null;
   try {
+    // 出発・到着を続けて選んだときに、途中の区間まで聞かない（回数制限がある）
+    await new Promise(r => setTimeout(r, 800));
+    if (my !== seq) return;
     const q = new URLSearchParams({ from, to, type: kind === "dep" ? "dep" : "arr", at: local(new Date(base.getTime() + t * 60000)) });
     const res = await fetch(`${API}?${q}`, { headers: { "x-passphrase": encodeURIComponent(load("word", "")) }, cache: "no-store" });
     const body = await res.json();
