@@ -19,18 +19,18 @@ function holiday(d) {
   return d.getDay() % 6 === 0 || HOLIDAYS.has(ymd) || md >= 1230 || md <= 103;
 }
 
-const external = () => route().some(i => JR.includes(i));
+const external = () => route().some(i => EXTERNAL.includes(i));
 // Yahoo!路線情報の検索URL。日付は今日以降で、選んでいる曜日区分に合う最初の日
 function showExternal(last) {
   const [from, to] = route();
-  const name = i => ({ 0: "川西(大阪府)", 2: "古市(大阪府)", 14: "京橋(大阪府)" })[i] ?? STATIONS[i];
+  const name = i => ({ 0: "川西(大阪府)", 2: "古市(大阪府)", 10: "なんば(地下鉄)", 12: "梅田(地下鉄)", 14: "京橋(大阪府)", 19: "なんば(南海線)" })[i] ?? STATIONS[i];
   const d = new Date();
   if (d.getHours() < 3) d.setDate(d.getDate() - 1);
   while (holiday(d) !== ($("day").value === "1")) d.setDate(d.getDate() + 1);
   const t = toMin($("time").value) ?? cur, m = String(t % 60).padStart(2, "0");
   const q = new URLSearchParams({ from: name(from), to: name(to), y: d.getFullYear(), m: String(d.getMonth() + 1).padStart(2, "0"),
     d: String(d.getDate()).padStart(2, "0"), hh: String(Math.floor(t / 60) % 24).padStart(2, "0"), m1: m[0], m2: m[1], type: last ? 2 : arriving() ? 4 : 1 });
-  $("notice").textContent = "JR環状線の駅は、外部の経路検索で調べます。";
+  $("notice").textContent = "南海とJR環状線の駅は、外部の経路検索で調べます。";
   $("result").innerHTML = `<div class="card"><div class="times">${STATIONS[from]} → ${STATIONS[to]}</div>
     <p><a class="open" href="https://transit.yahoo.co.jp/search/result?${esc(q)}" target="_blank" rel="noopener">Yahoo!路線情報で${last ? "終電を" : ""}検索</a></p></div>`;
 }
@@ -131,9 +131,9 @@ function useData() {
 }
 
 // 並びは路線順。道明寺・藤井寺（使わない）と天王寺（御堂筋線・乗り換え用）は出さない
-// 京橋・寺田町（JR環状線）は時刻表を持たず、外部の経路検索を開く
-const JR = [14, 15];
-const CHOICES = [0, 1, 2, 5, 6, 7, 10, 11, 12, 13, 9, ...JR];
+// 南海高野線と京橋・寺田町（JR環状線）は時刻表を持たず、外部の経路検索を開く
+const EXTERNAL = [14, 15, 16, 17, 18, 19];
+const CHOICES = [16, 17, 18, 19, 0, 1, 2, 5, 6, 7, 10, 11, 12, 13, 9, 14, 15];
 for (const i of CHOICES) { $("from").add(new Option(STATIONS[i], i)); $("to").add(new Option(STATIONS[i], i)); }
 const usable = r => r?.every(i => CHOICES.includes(+i));
 saved = saved.filter(usable);
