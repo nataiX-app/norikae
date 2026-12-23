@@ -64,14 +64,12 @@ function card(j, title) {
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 
 const arriving = () => $("mode").value === "arr";
-const setTime = m => { $("time").value = fmt(m).padStart(5, "0"); };
 
-// typed: 時刻を指定して検索したとき（到着指定では入力した時刻を残す）
+// 時刻欄は書き換えない（本人の指定を残す）。typed: 時刻を指定して検索したとき
 function show(j, typed) {
   $("result").innerHTML = ""; $("notice").textContent = "";
   if (!j) { $("notice").textContent = arriving() ? "この時刻までに着く電車はありません。" : "この時刻以降の電車はありません。"; return; }
   cur = j.dep;
-  if (!(arriving() && typed)) setTime(arriving() ? j.arr : j.dep);
   const [from, to] = route();
   const over = isOvershoot(j);
   let html = card(j, !over ? "おすすめ" : arriving() ? "いちばん遅く出られる" : "いちばん早い");
@@ -93,6 +91,7 @@ function search() {
   if (from === to) { $("result").innerHTML = ""; $("notice").textContent = "出発と到着が同じです。"; return; }
   if (external()) return showExternal();
   const t = toMin($("time").value);
+  if (t != null) cur = t; // 区間などを変えたときも、指定した時刻から探し直す
   if (arriving() && t != null) show(list().filter(j => j.arr <= t).at(-1), true);
   else show(list().find(j => j.dep >= cur));
 }
