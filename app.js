@@ -61,11 +61,21 @@ async function showExternal(kind, t) {
     const min = iso => Math.round((new Date(iso) - base) / 60000);
     const routes = body.routes.map(r => ({ dep: min(r.dep), arr: min(r.arr), legs: r.legs.map(l => ({ ...l, dep: min(l.dep), arr: min(l.arr) })) }));
     routes.sort(kind === "dep" ? (a, b) => a.arr - b.arr || b.dep - a.dep : (a, b) => b.dep - a.dep || a.arr - b.arr);
+    // 新大阪と京橋・寺田町の間はJRで行きたいので、JRだけの経路を先に出す
+    if (route().includes(9) && route().some(i => i === 14 || i === 15)) {
+      const jr = r => r.legs.every(l => l.walk || /^(JR|ＪＲ)/.test(l.line)) ? 0 : 1;
+      routes.sort((a, b) => jr(a) - jr(b));
+    }
+    for (const r of routes) r.legs = r.legs.reduce((out, l) => { // 続く徒歩は一つにまとめる
+      const p = out.at(-1);
+      if (l.walk && p?.walk) Object.assign(p, { to: l.to, arr: l.arr }); else out.push(l);
+      return out;
+    }, []);
     $("notice").textContent = routes.length ? "" : "経路が見つかりません。";
     if (routes.length) { cur = routes[0].dep; shownArr = routes[0].arr; }
     $("result").innerHTML = routes.map((r, i) => {
       const legs = r.legs.map(l => l.walk
-        ? `<li class="meta">徒歩${l.arr - l.dep}分　${esc(l.from)} → ${esc(l.to)}</li>`
+        ? `<li class="meta">徒歩${l.arr - l.dep}分　${esc(l.from)}${l.from === l.to ? "で乗り換え" : ` → ${esc(l.to)}`}</li>`
         : `<li><b>${fmt(l.dep)}</b> ${esc(l.from)} → <b>${fmt(l.arr)}</b> ${esc(l.to)}<div class="meta">${esc(l.line)}${l.dest ? ` ${esc(l.dest)}行き` : ""}</div></li>`).join("");
       return `<div class="card"><div class="meta">${i ? "ほかの候補" : kind === "last" ? "終電" : "おすすめ"}</div><div class="times">${fmt(r.dep)} → ${fmt(r.arr)}</div>
         <div class="meta">${r.arr - r.dep}分・乗換${Math.max(r.legs.filter(l => !l.walk).length - 1, 0)}回</div><ol>${legs}</ol></div>`;
