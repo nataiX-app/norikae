@@ -120,11 +120,13 @@ const remember = (...n) => store("recent", [...new Set([...n, ...load("recent", 
 const kana = s => s.normalize("NFKC").replace(/ケ/g, "ヶ");
 // 入力した文字を含む駅を出す。何も入れていないときは最近使った駅
 function suggest(input) {
-  const q = kana(input.value.trim()), recent = load("recent", []);
+  const q = kana(input.value.trim());
+  // まだ何も使っていないときは固定の候補。✕で消した内容は次からも反映する
+  const recent = load("recent", null) ?? [...Object.keys(KINTETSU), "金剛", "新大阪"];
   const hit = q
     ? stations.filter(([n, , alias]) => kana(n).includes(q) || kana(alias).includes(q))
       .sort((a, b) => kana(b[0]).startsWith(q) - kana(a[0]).startsWith(q)).slice(0, 8)
-    : (recent.length ? recent : [...Object.keys(KINTETSU), "金剛", "新大阪"]).map(n => stations.find(x => x[0] === n) ?? [n, ""]);
+    : recent.map(n => stations.find(x => x[0] === n) ?? [n, ""]);
   $("suggest").innerHTML = "";
   for (const [name, line] of hit) {
     const b = document.createElement("button");
@@ -132,7 +134,12 @@ function suggest(input) {
     b.innerHTML = `${esc(name)} <span class="meta">${esc(line)}</span>`;
     b.onpointerdown = e => e.preventDefault(); // 入力欄の選択を保ったまま押せるようにする
     b.onclick = () => { input.value = name; input.dataset.value = name; input.blur(); search(); };
-    $("suggest").append(b);
+    if (q) { $("suggest").append(b); continue; }
+    const row = document.createElement("div"), del = document.createElement("button");
+    del.type = "button"; del.textContent = "✕"; del.setAttribute("aria-label", `${name}を候補から消す`);
+    del.onpointerdown = e => e.preventDefault();
+    del.onclick = () => { store("recent", recent.filter(n => n !== name)); suggest(input); };
+    row.append(b, del); $("suggest").append(row);
   }
 }
 let stations = [];

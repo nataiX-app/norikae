@@ -23,5 +23,6 @@ dialog{background:var(--card);color:var(--text);border:1px solid var(--line);bor
 .when select,.when #now{flex:0 0 auto;padding-left:8px;padding-right:8px}.when input{flex:1;padding-left:8px;padding-right:8px}
 header{display:flex;align-items:center;justify-content:space-between}
 .open{display:block;text-align:center;padding:11px;border-radius:10px;background:var(--accent);color:var(--on);text-decoration:none}
+#suggest div{display:flex;gap:6px}#suggest div button:last-child{flex:0 0 48px;width:48px;text-align:center;color:var(--muted)}
 #suggest button{display:block;width:100%;text-align:left;margin-top:4px}
 button:disabled{opacity:.4;cursor:default}
