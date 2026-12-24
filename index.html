@@ -9,19 +9,20 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=6">
-<script src="engine.js?v=6" defer></script>
-<script src="app.js?v=13" defer></script>
+<link rel="stylesheet" href="style.css?v=7">
+<script src="engine.js?v=7" defer></script>
+<script src="app.js?v=14" defer></script>
 </head>
 <body>
 <header><h1>乗り換え</h1><button id="update">更新</button></header>
 <main>
   <div id="saved" class="chips"></div>
   <div class="route">
-    <label>出発<select id="from"></select></label>
+    <label>出発<input id="from" autocomplete="off" autocorrect="off" enterkeyhint="done"></label>
     <button id="swap" aria-label="逆向きにする">⇄</button>
-    <label>到着<select id="to"></select></label>
+    <label>到着<input id="to" autocomplete="off" autocorrect="off" enterkeyhint="done"></label>
   </div>
+  <div id="suggest"></div>
   <div class="when">
     <select id="day"><option value="0">平日</option><option value="1">土休日</option></select>
     <input id="time" type="time" aria-label="時刻">
@@ -42,9 +43,9 @@
     <label class="check"><input id="pass" type="checkbox"> 定期が大阪阿部野橋まである</label>
     <label>阿部野橋の乗り換え時間（分）<input id="abenoMin" type="number" min="1" max="15"></label>
     <label>その他の駅の乗り換え時間（分）<input id="changeMin" type="number" min="0" max="15"></label>
-    <label>阿部野橋〜御堂筋線天王寺の徒歩（分）<input id="walkMin" type="number" min="1" max="20"></label>
     <p><button id="reload">時刻表を読み直す</button> <span id="asof"></span></p>
   </details>
+<p class="meta">駅名: <a href="https://nlftp.mlit.go.jp/ksj/" target="_blank" rel="noopener">国土数値情報（鉄道・駅別乗降客数）</a>（国土交通省）を加工して作成。都道府県の判定は地球地図日本（国土地理院）を利用。</p>
 </main>
 <dialog id="auth"><form method="dialog"><p id="authMsg">合言葉を入力してください。</p><input id="word" autocomplete="off" autocapitalize="off" required><p><button>OK</button></p></form></dialog>
 </body>

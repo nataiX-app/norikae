@@ -1,27 +1,9 @@
 // 経路計算。data = [平日の列車[], 土休日の列車[]]、列車 = [種別, 行先, [[駅, 着, 発], ...]]
 const STATIONS = ["川西","富田林","古市","道明寺","藤井寺","河内松原","河堀口","大阪阿部野橋","天王寺（御堂筋線）","新大阪","なんば","淀屋橋","梅田","西中島南方","京橋","寺田町","金剛","北野田","堺東","南海難波"];
-const ABENO = 7, TENNOJI = 8, SHINOSAKA = 9;
-// 御堂筋線の駅（南から北）と、天王寺からの所要（分。各駅の発車時刻の差から）
-const METRO = [["天王寺", TENNOJI, 0], ["なんば", 10, 7], ["淀屋橋", 11, 13], ["梅田", 12, 16], ["西中島南方", 13, 21], ["新大阪", SHINOSAKA, 23]];
+const ABENO = 7, TENNOJI = 8;
 const toMin = s => { const m = /^(\d+)[:：](\d+)$/.exec(s); if (!m) return null; const h = +m[1]; return (h < 3 ? h + 24 : h) * 60 + +m[2]; };
 const prepare = list => list.filter(t => !t[0].includes("特急")).map(([type, dest, st]) =>
   ({ type, dest, stops: st.map(([s, a, d]) => ({ s, a: toMin(a), d: toMin(d) })).sort((x, y) => (x.a ?? x.d) - (y.a ?? y.d)) }));
-
-// 各駅の発車時刻を「その駅から先へ行く列車」にする。到着は所要の目安を足す
-// 北行きの負の値は中津行（梅田より先の西中島南方・新大阪には行かない）
-function metroTrains(metro, day) {
-  const out = [];
-  for (const [key, line, dest] of [["n", METRO, "新大阪方面"], ["s", [...METRO].reverse(), "天王寺方面"]]) {
-    line.forEach(([name, id, pos], i) => {
-      for (const v of metro.st[key][name]?.[day] ?? []) {
-        const d = Math.abs(v);
-        const ahead = line.slice(i + 1).filter(x => v > 0 || x[2] <= 16);
-        out.push({ type: "御堂筋線", dest: v < 0 ? "中津行き" : dest, metro: true, stops: [{ s: id, a: null, d }, ...ahead.map(x => ({ s: x[1], a: d + Math.abs(x[2] - pos), d: null }))] });
-      }
-    });
-  }
-  return out;
-}
 
 // 阿部野橋と御堂筋線天王寺は徒歩で乗り換える
 function walk(labels, opt) {
@@ -83,4 +65,4 @@ function options(trains, from, to, opt) {
 }
 
 const isOvershoot = j => j.legs.some((l, i) => { const n = j.legs[i + 1]; return l.to === ABENO && !l.walk && n && !n.walk && n.from === ABENO; });
-if (typeof module !== "undefined") module.exports = { STATIONS, metroTrains, toMin, prepare, earliest, options, isOvershoot };
+if (typeof module !== "undefined") module.exports = { STATIONS, toMin, prepare, earliest, options, isOvershoot };

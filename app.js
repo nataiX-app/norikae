@@ -19,74 +19,30 @@ function holiday(d) {
   return d.getDay() % 6 === 0 || HOLIDAYS.has(ymd) || md >= 1230 || md <= 103;
 }
 
-const external = () => route().some(i => EXTERNAL.includes(i));
-let seq = 0; // 後から来た古い応答を捨てるための番号
+// 近鉄のこの駅どうしはアプリ内で計算し、それ以外は Yahoo!乗換案内で調べる（値は engine.js の駅番号）
+const KINTETSU = { "川西(大阪府)": 0, "富田林": 1, "古市(大阪府)": 2, "河内松原": 5, "河堀口": 6, "大阪阿部野橋": 7 };
+const names = () => [$("from").value.trim(), $("to").value.trim()];
+const external = () => !names().every(n => n in KINTETSU);
+const route = () => names().map(n => KINTETSU[n]);
 
 // 今日以降で、選んでいる曜日区分に合う最初の日
 function searchDate() {
   const d = new Date();
   if (d.getHours() < 3) d.setDate(d.getDate() - 1);
   while (holiday(d) !== ($("day").value === "1")) d.setDate(d.getDate() + 1);
-  d.setHours(0, 0, 0, 0);
   return d;
 }
-const local = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 
-function yahoo(t, type) {
-  const [from, to] = route();
-  const name = i => ({ 0: "川西(大阪府)", 2: "古市(大阪府)", 10: "なんば(地下鉄)", 12: "梅田(地下鉄)", 14: "京橋(大阪府)", 19: "なんば(南海線)" })[i] ?? STATIONS[i];
-  const d = searchDate(), m = String(t % 60).padStart(2, "0");
-  const q = new URLSearchParams({ from: name(from), to: name(to), y: d.getFullYear(), m: String(d.getMonth() + 1).padStart(2, "0"),
-    d: String(d.getDate()).padStart(2, "0"), hh: String(Math.floor(t / 60) % 24).padStart(2, "0"), m1: m[0], m2: m[1], type });
-  return `<p><a class="open" href="https://transit.yahoo.co.jp/search/result?${esc(q)}" target="_blank" rel="noopener">Yahoo!路線情報で確認</a></p>`;
-}
-
-// 南海・JR環状線の区間はサーバー経由でNAVITIMEに聞く。結果は端末に保存しない
-// 無料版は平均所要時間の計算で実際のダイヤではないため、経路と所要時間だけを出し、時刻は出さない
-// kind: "dep" 出発 / "arr" 到着 / "last" 終電 / "step" 一本前・後
-async function showExternal(kind, t) {
-  const my = ++seq, [from, to] = route(), base = searchDate();
-  const yt = () => yahoo(t % 1440, kind === "last" ? 2 : arriving() ? 4 : 1);
-  $("result").innerHTML = "";
-  if (kind === "last" || kind === "step") {
-    $("notice").textContent = "この区間の時刻と終電は、Yahoo!路線情報で確認してください。";
-    $("result").innerHTML = yt();
-    return;
-  }
-  $("notice").textContent = "調べています…";
-  try {
-    // 出発・到着を続けて選んだときに、途中の区間まで聞かない（回数制限がある）
-    await new Promise(r => setTimeout(r, 800));
-    if (my !== seq) return;
-    const q = new URLSearchParams({ from, to, type: kind, at: local(new Date(base.getTime() + t * 60000)) });
-    const res = await fetch(`${API}?${q}`, { headers: { "x-passphrase": encodeURIComponent(load("word", "")) }, cache: "no-store" });
-    const body = await res.json();
-    if (my !== seq) return;
-    if (!res.ok) throw new Error(res.status === 401 ? "合言葉を確認してください（設定の「時刻表を読み直す」）" : body.error);
-    const span = (a, b) => Math.round((new Date(b) - new Date(a)) / 60000);
-    const routes = body.routes.map(r => ({ min: span(r.dep, r.arr), legs: r.legs.reduce((out, l) => { // 続く徒歩は一つにまとめる
-      const p = out.at(-1), leg = { ...l, min: span(l.dep, l.arr) };
-      if (l.walk && p?.walk) Object.assign(p, { to: l.to, min: p.min + leg.min }); else out.push(leg);
-      return out;
-    }, []) }));
-    // 新大阪と京橋・寺田町の間はJRで行きたいので、JRだけの経路を先に出す
-    const jr = r => route().includes(9) && route().some(i => i === 14 || i === 15) && r.legs.every(l => l.walk || /^(JR|ＪＲ)/.test(l.line)) ? 0 : 1;
-    routes.sort((a, b) => jr(a) - jr(b) || a.min - b.min);
-    // 同じ乗り継ぎは一つだけ出す
-    const seen = new Set(), unique = routes.filter(r => { const k = r.legs.map(l => l.from + l.to).join(); return !seen.has(k) && seen.add(k); });
-    $("notice").textContent = unique.length ? "経路と所要時間の目安です。発車時刻はYahoo!路線情報で確認してください。" : "経路が見つかりません。";
-    $("result").innerHTML = yt() + unique.map((r, i) => {
-      const legs = r.legs.map(l => l.walk
-        ? `<li class="meta">徒歩${l.min}分　${esc(l.from)}${l.from === l.to ? "で乗り換え" : ` → ${esc(l.to)}`}</li>`
-        : `<li>${esc(l.from)} → <b>${esc(l.to)}</b><div class="meta">${esc(l.line)}　約${l.min}分</div></li>`).join("");
-      return `<div class="card"><div class="meta">${i ? "ほかの経路" : "おすすめの経路"}</div><div class="times">約${r.min}分</div>
-        <div class="meta">乗換${Math.max(r.legs.filter(l => !l.walk).length - 1, 0)}回</div><ol>${legs}</ol></div>`;
-    }).join("") + `<p class="meta">経路: NAVITIME</p>`;
-  } catch (e) {
-    if (my !== seq) return;
-    $("notice").textContent = e instanceof TypeError || e instanceof SyntaxError ? "取得できませんでした。通信を確認してください。" : e.message;
-    $("result").innerHTML = yt();
-  }
+// kind: "dep" 出発 / "arr" 到着 / "last" 終電
+function showExternal(kind) {
+  const [from, to] = names(), d = searchDate(), t = (toMin($("time").value) ?? cur) % 1440, m = String(t % 60).padStart(2, "0");
+  const q = new URLSearchParams({ from, to, y: d.getFullYear(), m: String(d.getMonth() + 1).padStart(2, "0"),
+    d: String(d.getDate()).padStart(2, "0"), hh: String(Math.floor(t / 60)).padStart(2, "0"), m1: m[0], m2: m[1], type: { dep: 1, arr: 4, last: 2 }[kind] });
+  const label = kind === "last" ? "終電" : `${d.getMonth() + 1}/${d.getDate()} ${fmt(t)} ${kind === "arr" ? "到着" : "出発"}`;
+  $("notice").textContent = "";
+  $("result").innerHTML = `<div class="card"><div class="times">${esc(from)} → ${esc(to)}</div><div class="meta">${label}</div>
+    <p><a class="open" href="https://transit.yahoo.co.jp/search/result?${esc(q)}" target="_blank" rel="noopener">Yahoo!乗換案内で検索</a></p></div>`;
+  $("result").querySelector("a").onclick = () => remember(from, to);
 }
 
 function setNow() {
@@ -98,8 +54,7 @@ function setNow() {
   $("time").value = fmt(cur).padStart(5, "0");
 }
 
-const opt = overshoot => ({ overshoot, abenoMin: +settings.abenoMin, changeMin: +settings.changeMin, walkMin: +settings.walkMin });
-const route = () => [+$("from").value, +$("to").value];
+const opt = overshoot => ({ overshoot, abenoMin: +settings.abenoMin, changeMin: +settings.changeMin, walkMin: 5 });
 function list() {
   const [from, to] = route();
   return options(days[+$("day").value], from, to, opt(settings.overshoot));
@@ -110,7 +65,7 @@ function card(j, title) {
   const over = isOvershoot(j);
   const legs = j.legs.map(l => l.walk
     ? `<li class="meta">徒歩${l.arr - l.dep}分　${STATIONS[l.from]} → ${STATIONS[l.to]}</li>`
-    : `<li><b>${fmt(l.dep)}</b> ${STATIONS[l.from]} → <b>${fmt(l.arr)}</b> ${STATIONS[l.to]}<div class="meta">${l.type === "御堂筋線" ? `御堂筋線 ${esc(l.dest)}（着は目安）` : `${esc(l.type)} ${esc(l.dest)}行き`}</div></li>`).join("");
+    : `<li><b>${fmt(l.dep)}</b> ${STATIONS[l.from]} → <b>${fmt(l.arr)}</b> ${STATIONS[l.to]}<div class="meta">${esc(l.type)} ${esc(l.dest)}行き</div></li>`).join("");
   const badge = over ? `<span class="badge">折り返し${settings.pass ? "（定期の区間内）" : "・別途運賃がかかります"}</span>` : "";
   return `<div class="card"><div class="meta">${title}</div><div class="times">${fmt(j.dep)} → ${fmt(j.arr)}</div>
     <div class="meta">${j.arr - j.dep}分・乗換${Math.max(j.legs.filter(l => !l.walk).length - 1, 0)}回</div>${badge}<ol>${legs}</ol></div>`;
@@ -121,7 +76,6 @@ const arriving = () => $("mode").value === "arr";
 
 // 時刻欄は書き換えない（本人の指定を残す）。typed: 時刻を指定して検索したとき
 function show(j, typed) {
-  seq++;
   $("result").innerHTML = ""; $("notice").textContent = "";
   if (!j) { $("notice").textContent = arriving() ? "この時刻までに着く電車はありません。" : "この時刻以降の電車はありません。"; return; }
   cur = j.dep;
@@ -140,22 +94,62 @@ function show(j, typed) {
 }
 
 function search() {
-  if (!days) return;
-  const [from, to] = route();
+  const [from, to] = names();
+  $("prev").disabled = $("next").disabled = external();
+  if (!from || !to || from === to) { $("result").innerHTML = ""; $("notice").textContent = from && from === to ? "出発と到着が同じです。" : "駅を入力してください。"; return; }
   store("route", [from, to]);
-  if (from === to) { seq++; $("result").innerHTML = ""; $("notice").textContent = "出発と到着が同じです。"; return; }
+  if (external()) return showExternal(arriving() ? "arr" : "dep");
+  if (!days) return ready();
   const t = toMin($("time").value);
-  if (external()) return showExternal(arriving() && t != null ? "arr" : "dep", t ?? cur);
   if (t != null) cur = t; // 区間などを変えたときも、指定した時刻から探し直す
   if (arriving() && t != null) show(list().filter(j => j.arr <= t).at(-1), true);
   else show(list().find(j => j.dep >= cur));
+}
+
+// 時刻表は近鉄の区間を調べるときだけ必要
+let loading = false;
+function ready() {
+  if (loading) return;
+  if (data) return useData();
+  loading = true;
+  $("result").innerHTML = ""; $("notice").textContent = "時刻表を読み込んでいます…";
+  fetchData().then(() => { loading = false; useData(); }, e => { loading = false; $("notice").textContent = e.message; });
+}
+
+const remember = (...n) => store("recent", [...new Set([...n, ...load("recent", [])])].slice(0, 8));
+const kana = s => s.normalize("NFKC").replace(/ケ/g, "ヶ");
+// 入力した文字を含む駅を出す。何も入れていないときは最近使った駅
+function suggest(input) {
+  const q = kana(input.value.trim()), recent = load("recent", []);
+  const hit = q
+    ? stations.filter(([n, , alias]) => kana(n).includes(q) || kana(alias).includes(q))
+      .sort((a, b) => kana(b[0]).startsWith(q) - kana(a[0]).startsWith(q)).slice(0, 8)
+    : (recent.length ? recent : [...Object.keys(KINTETSU), "金剛", "新大阪"]).map(n => stations.find(x => x[0] === n) ?? [n, ""]);
+  $("suggest").innerHTML = "";
+  for (const [name, line] of hit) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.innerHTML = `${esc(name)} <span class="meta">${esc(line)}</span>`;
+    b.onpointerdown = e => e.preventDefault(); // 入力欄の選択を保ったまま押せるようにする
+    b.onclick = () => { input.value = name; input.dataset.value = name; input.blur(); search(); };
+    $("suggest").append(b);
+  }
+}
+let stations = [];
+for (const id of ["from", "to"]) {
+  const el = $(id);
+  el.onfocus = () => { el.dataset.value = el.value; el.value = ""; suggest(el); };
+  el.oninput = () => suggest(el);
+  el.onkeydown = e => { if (e.key === "Enter") el.blur(); };
+  // 何も入れずに離れたら元に戻す。一覧にない名前もそのまま使う
+  el.onblur = () => { $("suggest").innerHTML = ""; if (!el.value.trim()) el.value = el.dataset.value; else if (el.value !== el.dataset.value) { el.dataset.value = el.value; search(); } };
 }
 
 function drawSaved() {
   $("saved").innerHTML = "";
   saved.forEach(([f, t], i) => {
     const s = document.createElement("span"), go = document.createElement("button"), del = document.createElement("button");
-    go.textContent = `${STATIONS[f]}→${STATIONS[t]}`;
+    go.textContent = `${f}→${t}`;
     go.onclick = () => { $("from").value = f; $("to").value = t; setNow(); search(); };
     del.textContent = "×"; del.setAttribute("aria-label", "この登録を消す");
     del.onclick = () => { saved.splice(i, 1); store("saved", saved); drawSaved(); };
@@ -180,34 +174,32 @@ async function fetchData() {
   }
 }
 function useData() {
-  days = data.days.map((d, i) => prepare(d).concat(metroTrains(data.metro, i)));
+  days = data.days.map(prepare);
   $("asof").textContent = `取得日 ${data.fetchedAt.slice(0, 10)}`;
   search();
 }
 
-// 並びは路線順。道明寺・藤井寺（使わない）と天王寺（御堂筋線・乗り換え用）は出さない
-// 南海高野線と京橋・寺田町（JR環状線）は時刻表を持たず、外部の経路検索を開く
-const EXTERNAL = [14, 15, 16, 17, 18, 19];
-const CHOICES = [16, 17, 18, 19, 0, 1, 2, 5, 6, 7, 10, 11, 12, 13, 9, 14, 15];
-for (const i of CHOICES) { $("from").add(new Option(STATIONS[i], i)); $("to").add(new Option(STATIONS[i], i)); }
-const usable = r => r?.every(i => CHOICES.includes(+i));
-saved = saved.filter(usable);
-[$("from").value, $("to").value] = [load("route"), saved[0], [0, 7]].find(usable);
-for (const k of ["overshoot", "pass", "abenoMin", "changeMin", "walkMin"]) {
+// 以前は駅番号で保存していたので、名前に直す
+const OLD = { 0: "川西(大阪府)", 2: "古市(大阪府)", 10: "なんば(地下鉄)", 12: "梅田(地下鉄)", 14: "京橋(大阪府)", 19: "なんば(南海線)" };
+const toName = v => typeof v === "number" ? OLD[v] ?? STATIONS[v] : v;
+saved = saved.map(r => r.map(toName));
+store("saved", saved);
+[$("from").value, $("to").value] = (load("route") ?? saved[0] ?? ["川西(大阪府)", "大阪阿部野橋"]).map(toName);
+for (const k of ["overshoot", "pass", "abenoMin", "changeMin"]) {
   const el = $(k), check = el.type === "checkbox";
   el[check ? "checked" : "value"] = settings[k];
   el.onchange = () => { settings[k] = check ? el.checked : el.value; store("settings", settings); search(); };
 }
-$("from").onchange = $("to").onchange = $("day").onchange = search;
+$("day").onchange = search;
 // 出発と到着を切り替えるときは、入力中の時刻をそのまま使う
 $("mode").onchange = () => { const t = toMin($("time").value); if (t != null) cur = t; search(); };
 $("time").onchange = () => { const m = toMin($("time").value); if (m != null) { cur = m; search(); } };
 $("swap").onclick = () => { [$("from").value, $("to").value] = [$("to").value, $("from").value]; search(); };
 $("now").onclick = () => { setNow(); search(); };
-$("next").onclick = () => { if (external()) return showExternal("step", toMin($("time").value) ?? cur); if (days) show(list().find(j => j.dep > cur) ?? list().at(-1)); };
-$("prev").onclick = () => { if (external()) return showExternal("step", toMin($("time").value) ?? cur); if (days) show(list().filter(j => j.dep < cur).at(-1) ?? list()[0]); };
-$("last").onclick = () => { if (days) external() ? showExternal("last", toMin($("time").value) ?? cur) : show(list().at(-1)); };
-$("save").onclick = () => { const r = route(); if (r[0] !== r[1] && !saved.some(s => s[0] === r[0] && s[1] === r[1])) { saved.push(r); store("saved", saved); drawSaved(); } };
+$("next").onclick = () => { if (days && !external()) show(list().find(j => j.dep > cur) ?? list().at(-1)); };
+$("prev").onclick = () => { if (days && !external()) show(list().filter(j => j.dep < cur).at(-1) ?? list()[0]); };
+$("last").onclick = () => { if (external()) showExternal("last"); else if (days) show(list().at(-1)); else ready(); };
+$("save").onclick = () => { const r = names(); if (r[0] && r[1] && r[0] !== r[1] && !saved.some(s => s[0] === r[0] && s[1] === r[1])) { saved.push(r); store("saved", saved); drawSaved(); } };
 $("reload").onclick = () => fetchData().then(useData).catch(e => $("notice").textContent = e.message);
 
 // ホーム画面から開くと再読み込みができないので、画面と時刻表をここで取り直す
@@ -215,8 +207,8 @@ $("update").onclick = async () => {
   $("update").disabled = true;
   $("notice").textContent = "更新しています…";
   try {
-    await fetchData();
-    const urls = [location.href, ...[...document.querySelectorAll('link[rel="stylesheet"], script[src]')].map(e => e.href || e.src)];
+    if (data) await fetchData();
+    const urls = [location.href, "stations.json", ...[...document.querySelectorAll('link[rel="stylesheet"], script[src]')].map(e => e.href || e.src)];
     for (const u of urls) if (!(await fetch(u, { cache: "reload" })).ok) throw new Error("更新できませんでした");
     location.reload();
   } catch (e) {
@@ -225,5 +217,5 @@ $("update").onclick = async () => {
   }
 };
 
-drawSaved(); setNow();
-if (data?.metro?.st) useData(); else { $("notice").textContent = "時刻表を読み込んでいます…"; fetchData().then(useData).catch(e => $("notice").textContent = e.message); }
+drawSaved(); setNow(); search();
+fetch("stations.json").then(r => r.json()).then(v => stations = v).catch(() => {});
