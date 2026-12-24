@@ -116,13 +116,18 @@ function ready() {
   fetchData().then(() => { loading = false; useData(); }, e => { loading = false; $("notice").textContent = e.message; });
 }
 
-const remember = (...n) => store("recent", [...new Set([...n, ...load("recent", [])])].slice(0, 8));
+// 固定の候補はいつも出す。使った駅はその上に足し、✕で消した固定の候補は次に使うまで出さない
+const DEFAULTS = [...Object.keys(KINTETSU), "金剛", "新大阪"];
+const remember = (...n) => {
+  store("recent", [...new Set([...n, ...load("recent", [])])].slice(0, 8));
+  store("hidden", load("hidden", []).filter(x => !n.includes(x)));
+};
 const kana = s => s.normalize("NFKC").replace(/ケ/g, "ヶ");
 // 入力した文字を含む駅を出す。何も入れていないときは最近使った駅
 function suggest(input) {
   const q = kana(input.value.trim());
-  // まだ何も使っていないときは固定の候補。✕で消した内容は次からも反映する
-  const recent = load("recent", null) ?? [...Object.keys(KINTETSU), "金剛", "新大阪"];
+  const hidden = load("hidden", []);
+  const recent = [...new Set([...load("recent", []), ...DEFAULTS.filter(n => !hidden.includes(n))])];
   const hit = q
     ? stations.filter(([n, , alias]) => kana(n).includes(q) || kana(alias).includes(q))
       .sort((a, b) => kana(b[0]).startsWith(q) - kana(a[0]).startsWith(q)).slice(0, 8)
@@ -138,7 +143,11 @@ function suggest(input) {
     const row = document.createElement("div"), del = document.createElement("button");
     del.type = "button"; del.className = "del"; del.innerHTML = "<span aria-hidden=\"true\">✕</span>"; del.setAttribute("aria-label", `${name}を候補から消す`);
     del.onpointerdown = e => e.preventDefault();
-    del.onclick = () => { store("recent", recent.filter(n => n !== name)); suggest(input); };
+    del.onclick = () => {
+      store("recent", load("recent", []).filter(n => n !== name));
+      if (DEFAULTS.includes(name)) store("hidden", [...load("hidden", []), name]);
+      suggest(input);
+    };
     row.append(b, del); $("suggest").append(row);
   }
 }
