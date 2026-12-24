@@ -136,7 +136,7 @@ function suggest(input) {
     b.onclick = () => { input.value = name; input.dataset.value = name; input.blur(); search(); };
     if (q) { $("suggest").append(b); continue; }
     const row = document.createElement("div"), del = document.createElement("button");
-    del.type = "button"; del.textContent = "✕"; del.setAttribute("aria-label", `${name}を候補から消す`);
+    del.type = "button"; del.className = "del"; del.innerHTML = "<span aria-hidden=\"true\">✕</span>"; del.setAttribute("aria-label", `${name}を候補から消す`);
     del.onpointerdown = e => e.preventDefault();
     del.onclick = () => { store("recent", recent.filter(n => n !== name)); suggest(input); };
     row.append(b, del); $("suggest").append(row);
